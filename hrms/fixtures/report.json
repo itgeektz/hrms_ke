@@ -1,0 +1,399 @@
+[
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [
+   {
+    "fieldname": "employee_number",
+    "fieldtype": "Int",
+    "label": "Employee No",
+    "options": null,
+    "parent": "Attendance Report",
+    "parentfield": "columns",
+    "parenttype": "Report",
+    "width": 0
+   },
+   {
+    "fieldname": "employee_name",
+    "fieldtype": "Data",
+    "label": "Employee Name",
+    "options": null,
+    "parent": "Attendance Report",
+    "parentfield": "columns",
+    "parenttype": "Report",
+    "width": 0
+   }
+  ],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "No",
+  "javascript": null,
+  "json": "{}",
+  "letter_head": "Mysite",
+  "modified": "2025-07-16 09:48:42.419437",
+  "module": "HR",
+  "name": "Attendance Report",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Attendance",
+  "reference_report": null,
+  "report_name": "Attendance Report",
+  "report_script": null,
+  "report_type": "Report Builder",
+  "roles": [
+   {
+    "parent": "Attendance Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   },
+   {
+    "parent": "Attendance Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "Attendance Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-16 09:49:42.635415",
+  "module": "HR",
+  "name": "Employee Punch in details",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Employee Checkin",
+  "reference_report": null,
+  "report_name": "Employee Punch in details",
+  "report_script": null,
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "Employee Punch in details",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "Employee Punch in details",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   },
+   {
+    "parent": "Employee Punch in details",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-16 10:18:19.364205",
+  "module": "HR",
+  "name": "Employee Punch Analysis",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Employee Checkin",
+  "reference_report": null,
+  "report_name": "Employee Punch Analysis",
+  "report_script": "import frappe\nfrom datetime import datetime, timedelta\nfrom collections import defaultdict\n\n\ndef execute(filters=None):\n    columns = get_columns()\n    data = []\n\n    if not filters:\n        filters = {}\n\n    punch_data = frappe.get_all(\n        \"Employee Checkin\",\n        fields=[\"employee\", \"employee_name\", \"time\"],\n        filters={\n            \"time\": [\"between\", [filters.get(\"from_date\") + \" 00:00:00\", filters.get(\"to_date\") + \" 23:59:59\"]]\n        },\n        order_by=\"employee, time\"\n    )\n\n    # Fetch shift type info\n    shift_assignments = frappe.get_all(\n        \"Shift Assignment\",\n        fields=[\"employee\", \"shift_type\", \"date\"],\n        filters={\n            \"date\": [\"between\", [filters.get(\"from_date\"), filters.get(\"to_date\")]]\n        },\n    )\n    shift_map = {(s.employee, s.date.strftime('%Y-%m-%d')): s.shift_type for s in shift_assignments}\n\n    grouped = defaultdict(list)\n    for row in punch_data:\n        date_key = row.time.strftime('%Y-%m-%d')\n        grouped[(row.employee, date_key)].append(row.time)\n\n    for (emp, date), times in grouped.items():\n        times.sort()\n        total = timedelta()\n        shift_type = shift_map.get((emp, date), \"Not Assigned\")\n        \n        for i in range(0, len(times)-1, 2):\n            punch_in = times[i]\n            punch_out = times[i+1]\n            duration = punch_out - punch_in\n            total += duration\n            data.append([\n                emp,\n                date,\n                frappe.utils.format_time(punch_in),\n                frappe.utils.format_time(punch_out),\n                str(duration)[:-3],\n                shift_type,\n                \"\"\n            ])\n\n        if len(times) % 2 == 1:\n            # Missing punch-out\n            last_punch = times[-1]\n            data.append([\n                emp,\n                date,\n                frappe.utils.format_time(last_punch),\n                \"MISSING\",\n                \"--\",\n                shift_type,\n                \"Missing punch-out\"\n            ])\n\n        # Add daily total row\n        data.append([\n            emp, date, \"Total\", \"\", str(total)[:-3], shift_type, \"\"\n        ])\n\n    return columns, data\n\n\ndef get_columns():\n    return [\n        {\"label\": \"Employee\", \"fieldname\": \"employee\", \"fieldtype\": \"Link\", \"options\": \"Employee\", \"width\": 100},\n        {\"label\": \"Date\", \"fieldname\": \"date\", \"fieldtype\": \"Date\", \"width\": 90},\n        {\"label\": \"Punch In\", \"fieldname\": \"punch_in\", \"fieldtype\": \"Time\", \"width\": 90},\n        {\"label\": \"Punch Out\", \"fieldname\": \"punch_out\", \"fieldtype\": \"Time\", \"width\": 90},\n        {\"label\": \"Duration (HH:MM)\", \"fieldname\": \"duration\", \"fieldtype\": \"Data\", \"width\": 100},\n        {\"label\": \"Shift Type\", \"fieldname\": \"shift_type\", \"fieldtype\": \"Link\", \"options\": \"Shift Type\", \"width\": 120},\n        {\"label\": \"Remarks\", \"fieldname\": \"remarks\", \"fieldtype\": \"Data\", \"width\": 120}\n    ]\n",
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "Employee Punch Analysis",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "Employee Punch Analysis",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   },
+   {
+    "parent": "Employee Punch Analysis",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-16 22:39:08.302163",
+  "module": "HR",
+  "name": "Overtime Report",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Attendance",
+  "reference_report": null,
+  "report_name": "Overtime Report",
+  "report_script": null,
+  "report_type": "Custom Report",
+  "roles": [
+   {
+    "parent": "Overtime Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   },
+   {
+    "parent": "Overtime Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "Overtime Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-16 22:47:20.849125",
+  "module": "HR",
+  "name": "Overtime Report1",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Employee Checkin",
+  "reference_report": null,
+  "report_name": "Overtime Report1",
+  "report_script": null,
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "Overtime Report1",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "Overtime Report1",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   },
+   {
+    "parent": "Overtime Report1",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-18 01:30:54.729851",
+  "module": "Payroll",
+  "name": "P9 Report Kenya",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Salary Slip",
+  "reference_report": null,
+  "report_name": "P9 Report Kenya",
+  "report_script": null,
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "P9 Report Kenya",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee"
+   },
+   {
+    "parent": "P9 Report Kenya",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   },
+   {
+    "parent": "P9 Report Kenya",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-20 21:48:57.238817",
+  "module": "HR",
+  "name": "P9 Report",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Employee",
+  "reference_report": null,
+  "report_name": "P9 Report",
+  "report_script": null,
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "P9 Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   },
+   {
+    "parent": "P9 Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee"
+   },
+   {
+    "parent": "P9 Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "P9 Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee Self Service"
+   },
+   {
+    "parent": "P9 Report",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   }
+  ],
+  "timeout": 0
+ },
+ {
+  "add_total_row": 0,
+  "add_translate_data": 0,
+  "columns": [],
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Report",
+  "filters": [],
+  "is_standard": "Yes",
+  "javascript": null,
+  "json": null,
+  "letter_head": "Mysite",
+  "modified": "2025-07-20 22:03:44.341493",
+  "module": "HR",
+  "name": "P9 Report For Employee",
+  "prepared_report": 0,
+  "query": null,
+  "ref_doctype": "Employee",
+  "reference_report": null,
+  "report_name": "P9 Report For Employee",
+  "report_script": null,
+  "report_type": "Script Report",
+  "roles": [
+   {
+    "parent": "P9 Report For Employee",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR User"
+   },
+   {
+    "parent": "P9 Report For Employee",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee"
+   },
+   {
+    "parent": "P9 Report For Employee",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "HR Manager"
+   },
+   {
+    "parent": "P9 Report For Employee",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "Employee Self Service"
+   },
+   {
+    "parent": "P9 Report For Employee",
+    "parentfield": "roles",
+    "parenttype": "Report",
+    "role": "System Manager"
+   }
+  ],
+  "timeout": 0
+ }
+]
